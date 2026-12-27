@@ -120,3 +120,26 @@ guesses; fill only from real run pages, artifacts, and hashes.
 - Full-feature chunks dispatched (starts list, or "not yet"): —
 - Segment artifacts received (names + sizes, or "not yet"): —
 - Assembly check (16200 frames, 0 gaps): not run yet —
+
+## Receipt — LIVE RUNS (filled by main agent, 2026-12-27)
+
+Run 1: https://github.com/kvandre12-commits/sharpedge-blackforge/actions/runs/52153222081
+Run 2: https://github.com/kvandre12-commits/sharpedge-blackforge/actions/runs/52153691769
+Both: mode=titan-feature start_frame=1200 count=2 1280x720.
+Job time ~1m46s-1m56s (incl. build). Artifact frames-titan-feature-1200.
+
+sha256 frame_001200.png (both runs, identical):
+a6461bce2451e2e10687d1a15ea56300b0bad5450af71fd95e44107e2bfd79c7
+sha256 frame_001201.png (both runs, identical):
+df7db9026372f74920e451c2714da9d577223d76c9e76b00c1f7434726006647
+
+Determinism verdict: PASS on GitHub runners (same chunk twice,
+byte-identical). Cross-machine note (honest): phone llvmpipe
+frame_001200 hash differs (ab870a86..., 1,525,801 vs 1,525,771 bytes)
+— floating-point/codepath variance across devices. Chunk
+assignment must therefore pin a device class per chunk; mixing
+phone+Actions within one film risks seams. Full-film renders
+use Actions only.
+
+Status: parallel path PROVEN for proof chunks. Full 16,200-frame
+render (6x2700, encode_segment=true) NOT yet dispatched.
