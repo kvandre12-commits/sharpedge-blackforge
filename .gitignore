@@ -1,0 +1,6 @@
+/target
+*.png
+!evidence/*.png
+checkpoint.json
+*-frames/
+*.mp4
