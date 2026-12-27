@@ -35,6 +35,7 @@ pub mod scene;
 pub mod shaders;
 pub mod shaders_hdr;
 pub mod titan;
+pub mod titan2;
 pub mod titan_camera;
 pub mod titan_feature;
 pub mod titan_overlay;

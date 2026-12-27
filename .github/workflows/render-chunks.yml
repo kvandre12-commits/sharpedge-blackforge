@@ -1,0 +1,130 @@
+# Render one chunk of frames on a GitHub Actions runner.
+#
+# Honest size note: raw PNG artifacts for all 16200 frames at 1080p
+# are too large for artifact storage. encode_segment=true is the
+# full-film path (one small mp4 per chunk). Raw PNG upload is only
+# for small proof chunks.
+#
+# Retention: artifacts are uploaded with retention-days: 7.
+# Download them promptly. If an artifact expires, just re-dispatch
+# the same chunk -- rendering is deterministic, so the same frame
+# range re-renders to the same PNGs. A dead runner loses only its
+# own chunk; re-dispatch that chunk alone.
+name: Render chunks
+
+"on":
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Render mode"
+        type: choice
+        options:
+          - titan-feature
+          - titan
+          - blackforge
+        default: titan-feature
+        required: true
+      start_frame:
+        description: "First frame index of this chunk"
+        type: number
+        default: 0
+        required: true
+      count:
+        description: "Number of frames in this chunk"
+        type: number
+        default: 2700
+        required: true
+      width:
+        description: "Frame width in pixels"
+        type: number
+        default: 1920
+        required: true
+      height:
+        description: "Frame height in pixels"
+        type: number
+        default: 1080
+        required: true
+      encode_segment:
+        description: "Encode chunk to segment_<start>.mp4 and upload that instead of PNGs"
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  render-chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - name: Install build and render dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers ffmpeg
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Render chunk into frames/
+        run: |
+          case "${{ inputs.mode }}" in
+            titan-feature) FLAG="--titan-feature" ;;
+            titan) FLAG="--titan" ;;
+            blackforge) FLAG="--blackforge" ;;
+            *) echo "unknown mode: ${{ inputs.mode }}"; exit 1 ;;
+          esac
+          mkdir -p frames
+          ./target/release/sharpedge-blackforge "$FLAG" \
+            --frames-dir frames \
+            --checkpoint frames/checkpoint.json \
+            --start-frame "${{ inputs.start_frame }}" \
+            --max-frames "${{ inputs.count }}" \
+            --width "${{ inputs.width }}" \
+            --height "${{ inputs.height }}"
+          ls frames/frame_*.png | wc -l
+
+      - name: Encode chunk segment
+        if: ${{ inputs.encode_segment }}
+        run: |
+          case "${{ inputs.mode }}" in
+            blackforge) FPS=60 ;;
+            *) FPS=30 ;;
+          esac
+          ffmpeg -y -hide_banner -loglevel warning -stats \
+            -framerate "$FPS" \
+            -start_number "${{ inputs.start_frame }}" \
+            -i frames/frame_%06d.png \
+            -frames:v "${{ inputs.count }}" \
+            -c:v libx264 -preset medium -crf 17 \
+            -pix_fmt yuv420p -r "$FPS" \
+            -movflags +faststart \
+            "segment_${{ inputs.start_frame }}.mp4"
+          ls -lh "segment_${{ inputs.start_frame }}.mp4"
+
+      # Raw PNGs: small proof chunks only (see size note at top).
+      - name: Upload PNG frames artifact
+        if: ${{ !inputs.encode_segment }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ inputs.mode }}-${{ inputs.start_frame }}
+          path: frames/frame_*.png
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload segment artifact
+        if: ${{ inputs.encode_segment }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: segment-${{ inputs.mode }}-${{ inputs.start_frame }}
+          path: segment_${{ inputs.start_frame }}.mp4
+          retention-days: 7
+          if-no-files-found: error

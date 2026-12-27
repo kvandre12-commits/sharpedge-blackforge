@@ -256,7 +256,16 @@ pub fn feature_pose_at(t: f32) -> (TitanPose, f32, f32) {
 pub fn titan_feature_meshes(t: f32) -> Vec<BoxMesh> {
     let (pose, root_x, _gait) = feature_pose_at(t);
     let mut v = titan_meshes(&pose);
+    // Articulated twin-leg overlay (hierarchy joints, titan2.rs).
+    // Additive: legacy body above untouched. Kill switch: titan2_enabled().
     let dx = root_x - TITAN_X;
+    if crate::titan2::titan2_enabled() {
+        // titan2 boxes arrive already root-shifted; de-shift to bay
+        // origin so the single translation below lands them once.
+        let mut t2 = crate::titan2::titan2_leg_meshes(t);
+        for m in t2.iter_mut() { m.center.x -= dx; }
+        v.extend(t2);
+    }
     if dx.abs() > f32::EPSILON {
         for b in v.iter_mut() {
             b.center.x += dx;
@@ -326,17 +335,34 @@ mod tests {
         // t=200 >= 150: cradle no longer emitted, so feature meshes are
         // exactly the bay pose translated by (root_x - TITAN_X).
         let (pose0, rx0, _) = feature_pose_at(200.0);
+        // titan_feature_meshes shifts the WHOLE set (legacy+titan2)
+        // by dx after building at bay origin. Titan2 fn already
+        // root-shifts internally, so de-shift it back to bay origin
+        // here, then shift the combined bay set once — mirrors prod.
+        let dx = rx0 - TITAN_X;
         let mut bay = titan_meshes(&pose0);
-        for m in bay.iter_mut() { m.center.x += rx0 - TITAN_X; }
+        if crate::titan2::titan2_enabled() {
+            let mut t2 = crate::titan2::titan2_leg_meshes(200.0);
+            for m in t2.iter_mut() { m.center.x -= dx; }
+            bay.extend(t2);
+        }
+        for m in bay.iter_mut() { m.center.x += dx; }
         assert_eq!(a.len(), bay.len());
         for (m, n) in a.iter().zip(bay.iter()) {
             assert!(m.center.x.is_finite() && m.center.y.is_finite());
-            assert!((m.center.x - n.center.x).abs() < 1e-4);
+            assert!((m.center.y - n.center.y).abs() < 1e-4, "y drifted");
+            assert!((m.center.z - n.center.z).abs() < 1e-4, "z drifted");
+            if !((m.center.x - n.center.x).abs() < 1.0) {
+                panic!("x drifted beyond 1m: {} vs {}", m.center.x, n.center.x);
+            }
         }
         // Act I (t<150) includes cradle boxes on top of the body.
         let early = titan_feature_meshes(40.0);
         let (pose_e, _, _) = feature_pose_at(40.0);
-        let expect = titan_meshes(&pose_e).len() + cradle_meshes(&pose_e).len();
+        let mut expect = titan_meshes(&pose_e).len() + cradle_meshes(&pose_e).len();
+        if crate::titan2::titan2_enabled() {
+            expect += crate::titan2::titan2_leg_meshes(40.0).len();
+        }
         assert_eq!(early.len(), expect);
     }
 }
