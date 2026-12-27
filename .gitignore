@@ -4,3 +4,6 @@
 checkpoint.json
 *-frames/
 *.mp4
+
+!animatic/contact-sheet.png
+!evidence-v4/*.png

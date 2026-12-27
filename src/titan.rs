@@ -33,8 +33,11 @@ pub struct TitanPose {
     /// Reactor output 0..1 (drives emissive core intensity read by renderer
     /// via the dedicated reactor light; geometry carries the glow tiles).
     pub reactor01: f32,
-    /// Left leg step cycle 0..1 over the Release act (0 = planted).
+    /// Right leg step cycle 0..1 over the Release act (0 = planted).
     pub step01: f32,
+    /// Left leg step cycle 0..1. Default 0 = legacy planted read.
+    /// Feature gait feeds anti-phase here (NC-5 sync with titan2).
+    pub step01_left: f32,
     /// Anticipation crouch 0..1 (pre-load dip before the step).
     pub crouch01: f32,
     /// Head pitch offset in metres of visor drop (dormant bow -> level).
@@ -112,10 +115,10 @@ fn build_arm(v: &mut Vec<BoxMesh>, side: f32, sx: f32, sy: f32, sz: f32, pose: &
 fn build_leg(v: &mut Vec<BoxMesh>, side: f32, hx: f32, hy: f32, hz: f32, pose: &TitanPose, mats: (u32, u32, u32, u32)) {
     let (ds, mt, sy_m, _lp) = mats;
     let stepping = side > 0.0;
-    let s = if stepping { pose.step01 } else { 0.0 };
+    let s = if stepping { pose.step01 } else { pose.step01_left };
     let crouch = pose.crouch01;
-    let lift = if stepping { (s * std::f32::consts::PI).sin() * 1.05 } else { 0.0 };
-    let fwd = if stepping { s * 2.8 } else { 0.0 };
+    let lift = (s * std::f32::consts::PI).sin() * 1.05;
+    let fwd = s * 2.8;
     // Joints: hip H (given), knee K (forward when crouched/dormant, rises
     // mid-step), ankle A (planted at floor height, lifts/tucks when stepping).
     let hpos = Vec3::new(hx, hy, hz);

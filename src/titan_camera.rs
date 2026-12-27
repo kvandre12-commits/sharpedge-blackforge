@@ -93,10 +93,10 @@ const EYE_KEYS: [(f32, f32, f32); 16] = [
     (11.6, 5.5, 2.4),   // 10s macro hold (ignition peak)
     (2.0, 4.6, 8.5),    // 15s pull-back west
     (11.0, 2.0, 7.5),   // 20s low SE leg dolly
-    (9.5, 1.6, 6.2),    // 25s shin tracking
-    (8.0, 2.2, 6.0),    // 30s knee pass
+    (10.8, 1.6, 7.8),   // 25s shin tracking (v4: clears SE tower)
+    (8.4, 2.2, 7.2),    // 30s knee pass (v4: clears SE tower)
     (10.0, 3.2, 8.5),   // 35s rise
-    (14.5, 2.6, -4.5),  // 40s crane arc east face
+    (15.0, 2.0, -5.5),  // 40s crane arc east face (v4: strip drops behind shoulder)
     (15.5, 1.4, -8.5),  // 45s GOD NE monumental: close+low
     (15.0, 1.8, -8.0),  // 50s GOD hold
     (14.5, 2.0, -7.5),  // 55s hold before release
@@ -114,7 +114,7 @@ const LOOK_KEYS: [(f32, f32, f32); 16] = [
     (7.4, 2.6, 0.95),
     (7.2, 3.6, 0.9),    // knee
     (6.2, 5.4, 0.3),
-    (6.0, 5.6, 0.0),
+    (6.0, 5.3, 0.0),   // v4 look y 5.6->5.3
     (6.0, 5.6, 0.0),    // GOD aim: centre mass
     (6.0, 5.6, 0.0),
     (6.0, 5.5, 0.0),
@@ -183,6 +183,7 @@ pub fn titan_pose_at(t: f32) -> TitanPose {
         awaken01: awaken,
         reactor01: reactor,
         step01,
+        step01_left: 0.0,
         crouch01,
         head_lift: ramp_t(t, 12.0, 30.0) * 0.85,
         arm_raise: ramp_t(t, 20.0, 45.0),

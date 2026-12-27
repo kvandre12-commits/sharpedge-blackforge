@@ -594,7 +594,62 @@ pub fn run_titan_feature_range(
     let t_all = Instant::now();
     std::fs::create_dir_all(frames_dir).map_err(|e| format!("frames dir: {e}"))?;
     let atlas = atlas::build_atlas();
-    let mut renderer = pollster::block_on(RendererHdr::new(&atlas, &[], width, height))
+    // CC0 prop dressing (Alexandria placement plan, Librarian 2026-12-27):
+    // 6 assets loaded once, 31 static placements every frame.
+    // Env override BF_MODELS_DIR for runners without the repo copy.
+    let models_dir = std::env::var("BF_MODELS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| std::path::PathBuf::from("assets/models"));
+    let prop_specs: [(&str, usize); 6] = [
+        ("Shelf_01", 182), ("Barrel_01", 1800),
+        ("hanging_industrial_lamp", 4800), ("cardboard_box_01", 6000),
+        ("drill_press_01", 12000), ("propane_tank", 2700),
+    ];
+    let mut prop_assets: Vec<crate::props::PropAsset> = Vec::new();
+    for (id, max_tris) in prop_specs {
+        let gp = models_dir.join(format!("{id}.gltf"));
+        match crate::props::load_prop(id, &gp, max_tris) {
+            Ok(a) => {
+                eprintln!("prop {id}: tris {} kept {} bounds {:?}..{:?}",
+                    a.mesh.original_tris, a.mesh.indices.len() / 3,
+                    a.mesh.bounds_min, a.mesh.bounds_max);
+                prop_assets.push(a);
+            }
+            Err(e) => eprintln!("typed failure (prop {id}): {e} — continuing without it"),
+        }
+    }
+    let prop_by_id = |id: &str| prop_assets.iter().find(|a| a.id == id);
+    let mut placements: Vec<crate::props::Placement> = Vec::new();
+    let mut place = |id: &str, x: f32, y: f32, z: f32, yaw: f32| {
+        if let Some(a) = prop_by_id(id) {
+            placements.push(crate::props::placement_ex(
+                a, Vec3::new(x, y, z), yaw, Vec3::splat(1.0), [1.0, 1.0, 1.0, 1.0]));
+        } else { eprintln!("placement skipped, asset missing: {id}"); }
+    };
+    // MUST (24)
+    for (x, z, yaw) in [(0.0,-6.8,0.0),(1.15,-6.8,0.0),(-8.0,-17.85,0.0),(28.0,-17.85,0.0),(44.0,-17.85,0.0)] {
+        place("Shelf_01", x, 0.0, z, yaw);
+    }
+    place("Shelf_01", 66.0, 0.0, 13.0, 180.0);
+    for (x, z, yaw) in [(-2.0,-6.2,10.0),(-1.3,-6.9,70.0),(-2.3,-7.0,130.0),(0.5,6.5,55.0),
+                        (19.0,-7.5,0.0),(19.8,-8.2,60.0),(20.6,-7.4,120.0),(30.0,-16.8,20.0),
+                        (30.8,-17.4,100.0),(40.0,-6.5,45.0),(52.0,-10.5,0.0),(52.8,-11.2,80.0),
+                        (68.0,6.5,30.0),(68.8,5.7,110.0)] {
+        place("Barrel_01", x, 0.0, z, yaw);
+    }
+    for (x, z) in [(6.0,-6.0),(6.0,6.0),(26.0,-6.0),(38.0,-6.0)] {
+        place("hanging_industrial_lamp", x, 10.9, z, 0.0);
+    }
+    // SHOULD (7)
+    place("cardboard_box_01", -3.5, 0.0, 4.2, -20.0);
+    place("cardboard_box_01", -3.5, 0.335, 4.2, 25.0);
+    place("cardboard_box_01", 53.5, 0.0, -9.0, -35.0);
+    place("drill_press_01", 3.2, 0.0, 5.2, 0.0);
+    place("propane_tank", 4.6, 0.0, 5.9, 0.0);
+    place("propane_tank", 32.0, 0.0, -16.9, 90.0);
+    place("propane_tank", 54.5, 0.0, -10.8, 200.0);
+    eprintln!("props: {} assets, {} placements", prop_assets.len(), placements.len());
+    let mut renderer = pollster::block_on(RendererHdr::new(&atlas, &prop_assets, width, height))
         .map_err(|e| format!("hdr init: {e}"))?;
     renderer.settings = HdrSettings {
         env_intensity: 0.22, bloom_threshold: 1.35, bloom_strength: 0.40,
@@ -660,11 +715,11 @@ pub fn run_titan_feature_range(
             PointLight { pos: Vec3::new(13.0, 9.0, 7.5), range: 24.0, color: [1.0, 0.20, 0.08], intensity: 2.6 * shot.emergency_on },
             PointLight { pos: Vec3::new(6.0, 11.0, 3.5), range: 18.0, color: [1.0, 0.72, 0.42], intensity: 2.4 * shot.spark01 },
             PointLight { pos: Vec3::new(rx + 2.7, 6.3, 0.7), range: 28.0, color: [0.55, 0.85, 1.0], intensity: 6.5 * shot.reactor01 },
-            PointLight { pos: Vec3::new(59.0, 5.5, 0.0), range: 24.0, color: [1.0, 0.85, 0.65], intensity: 2.5 * shot.door01 * shot.dawn01 },
+            PointLight { pos: Vec3::new(59.0, 5.5, 0.0), range: 24.0, color: [1.0, 0.85, 0.65], intensity: 2.5 * shot.door01 * shot.dawn01 * if (360.0..450.0).contains(&t) { 0.5 } else { 1.0 } }, // NC-3 exterior -1 stop
         ];
         let spots: Vec<SpotLight> = vec![
-            SpotLight::new(Vec3::new(rx - 9.0, 11.2, -4.0), Vec3::new(rx, 7.0, 0.0), 42.0, 40.0, [0.78, 0.87, 1.0], 1300.0 * (0.10 + 0.90 * pose.awaken01)),
-            SpotLight::new(Vec3::new(58.0, 8.5, 0.0), Vec3::new(-0.9, -0.35, 0.0), 30.0, 60.0, [1.0, 0.85, 0.65], 1150.0 * shot.dawn01 * shot.door01),
+            SpotLight::new(Vec3::new(rx - 9.0, 11.2, -4.0), Vec3::new(rx, 7.0, 0.0), 42.0, 40.0, [0.78, 0.87, 1.0], 1300.0 * (0.10 + 0.90 * pose.awaken01) * if (35.0..55.0).contains(&t) { 0.5 } else { 1.0 }), // NC-1 -1 stop t35-55
+            SpotLight::new(Vec3::new(58.0, 8.5, 0.0), Vec3::new(-0.9, -0.35, 0.0), 30.0, 60.0, [1.0, 0.85, 0.65], 1150.0 * shot.dawn01 * shot.door01 * if (360.0..450.0).contains(&t) { 0.35 } else { 1.0 }), // NC-3 -1.5 stops
         ];
         renderer.set_lights(&points, &spots);
         renderer.settings.exposure = shot.exposure;
@@ -672,7 +727,7 @@ pub fn run_titan_feature_range(
         renderer.settings.env_intensity = 0.06 + 0.3 * shot.dawn01 + 0.18 * pose.reactor01;
         renderer.settings.hemi_sky = [0.42 + 0.5 * shot.dawn01, 0.44 + 0.28 * shot.dawn01, 0.48 - 0.15 * shot.dawn01];
         renderer.settings.bloom_threshold = 1.35;
-        renderer.settings.emissive_boost = 0.55;
+        renderer.settings.emissive_boost = if (75.0..300.0).contains(&t) { 0.55 * 0.55 } else { 0.55 }; // NC-2 reactor x0.55 Acts II-III
         renderer.settings.bloom_strength = 0.22 + 0.18 * pose.reactor01 + 0.15 * shot.emergency_on;
         renderer.set_cone(&cone_v, &cone_i, ConeSettings {
             axis: Vec3::new(-0.82, -0.38, 0.0), height_m: 22.0,
@@ -705,8 +760,14 @@ pub fn run_titan_feature_range(
         let mut cam = crate::character::PlayerState::new(shot.eye - Vec3::Y * 0.72);
         cam.yaw = yaw; cam.pitch = pitch;
         let vp = scene::view_proj(shot.eye, &cam, aspect);
+        // NC-4: Act V low sun (<=12deg elev, back-left rim) blended in t450-540.
+        let sun_dir = if t > 450.0 {
+            let u = ((t - 450.0) / 90.0).clamp(0.0, 1.0);
+            let low = Vec3::new(-0.75, 0.21, -0.45).normalize();
+            light_dir.lerp(low, u * u * (3.0 - 2.0 * u)).normalize()
+        } else { light_dir };
         let frame = renderer
-            .render_frame(&verts, &idx, &shadow_idx, &[], vp, light_dir, shot.eye, t, jitter_uv(f))
+            .render_frame(&verts, &idx, &shadow_idx, &placements, vp, sun_dir, shot.eye, t, jitter_uv(f))
             .map_err(|e| format!("render frame {f}: {e}"))?;
         ms_sum += frame.frame_ms;
         let tmp_path = frames_dir.join(format!("frame_{f:06}.png.tmp"));

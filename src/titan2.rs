@@ -105,6 +105,7 @@ pub fn titan2_leg_meshes(t: f32) -> Vec<BoxMesh> {
     let hip_y = pelvis_y - 0.45;
     let dx = root_x - TITAN_X;
     let dorm = (1.0 - pose.awaken01) * 18.0;
+    // gait phase is root-distance based (NC-6): phase=root_x/1.7.
     let (rh, rk, ra) = if gait >= 0.0 { gait_angles(gait) } else { (0.0, dorm, -0.6 * dorm) };
     let (lh, lk, la) = if gait >= 0.0 {
         gait_angles((gait + 0.5) % 1.0)
